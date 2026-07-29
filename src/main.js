@@ -41,13 +41,15 @@ async function init() {
   showOnboardingIfNeeded();
 
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    window.addEventListener("load", async () => {
+    const register = async () => {
       try {
         await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
       } catch (_) {
         /* ignore */
       }
-    });
+    };
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register);
   }
 }
 

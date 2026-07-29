@@ -4,14 +4,7 @@ const CACHE_VERSION = "quran-tracker-cache-v5";
 const CACHE_NAME = CACHE_VERSION;
 
 const CORE_ASSETS = [
-  "/",
-  "/index.html",
-  "/manifest.json",
-  "/sw.js",
-  "/icons/icon.svg",
-  "/data/quranRootsDetailed.json",
-  "/data/allah99.json",
-  "/data/allah99Duas.json"
+  /*__PRECACHE__*/
 ];
 
 self.addEventListener("install", (event) => {

@@ -125,6 +125,27 @@ export function updateStreakForCompletion(completedDayKey) {
   state.meta.bestStreak = Math.max(state.meta.bestStreak || 0, state.meta.streak || 0);
 }
 
+/** Undo streak/history when today's core completion is cleared. */
+export function reconcileIncompleteDay() {
+  const key = state.day.dayKey;
+  if (!key) return;
+  if (coreComplete(state.day)) {
+    archiveDayIfNeeded(state.day);
+    return;
+  }
+  if (state.history[key]) {
+    state.history[key] = {
+      ...state.history[key],
+      tasks: { ...state.day.tasks },
+      coreComplete: false
+    };
+  }
+  if (state.meta.lastCompletedDayKey === key) {
+    state.meta.lastCompletedDayKey = null;
+    state.meta.streak = Math.max(0, (state.meta.streak || 1) - 1);
+  }
+}
+
 export function generateDayPlan(rootWords, allahNames) {
   const count = randIntInclusive(3, 5);
   const selectedRootWordIds = [];
@@ -146,6 +167,13 @@ export function resetDay(rootWords, allahNames, { force = false, keepTasks = fal
   if (state.day.dayKey && state.day.dayKey !== current) {
     archiveDayIfNeeded(state.day);
     if (coreComplete(state.day)) trackLearnedFromDay(state.day);
+  } else if (force && state.day.dayKey === current) {
+    // Same-day reset: clear completion claim for today.
+    if (state.history[current]) delete state.history[current];
+    if (state.meta.lastCompletedDayKey === current) {
+      state.meta.lastCompletedDayKey = null;
+      state.meta.streak = Math.max(0, (state.meta.streak || 1) - 1);
+    }
   }
 
   const plan = generateDayPlan(rootWords, allahNames);
@@ -194,18 +222,19 @@ export function handleDayRollover(rootWords, allahNames) {
 }
 
 export function computeStats() {
-  const historyEntries = Object.values(state.history || {});
-  const completedDays = historyEntries.filter((h) => h.coreComplete).length;
+  const today = todayKey();
+  const historyEntries = Object.entries(state.history || {})
+    .filter(([key]) => key !== today)
+    .map(([, h]) => h);
+  const completedPast = historyEntries.filter((h) => h.coreComplete).length;
   const todayCore = coreComplete(state.day) ? 1 : 0;
   const totalTracked = historyEntries.length + (state.day.dayKey ? 1 : 0);
   const rate =
-    totalTracked > 0
-      ? Math.round(((completedDays + todayCore) / totalTracked) * 100)
-      : 0;
+    totalTracked > 0 ? Math.round(((completedPast + todayCore) / totalTracked) * 100) : 0;
   return {
     streak: state.meta.streak || 0,
     bestStreak: state.meta.bestStreak || 0,
-    completedDays: completedDays + todayCore,
+    completedDays: completedPast + todayCore,
     completionRate: rate,
     rootsLearned: (state.meta.rootsLearned || []).length,
     namesLearned: (state.meta.namesLearned || []).length

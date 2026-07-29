@@ -1,4 +1,4 @@
-import { CORE_TASK_KEYS, TASK_KEYS, prompts, reflectionPrompts, ALLAH_NAMES_99 } from "../constants.js";
+import { CORE_TASK_KEYS, TASK_KEYS, prompts, reflectionPrompts } from "../constants.js";
 import {
   $,
   $$,
@@ -15,13 +15,16 @@ import {
   save,
   coreComplete,
   updateStreakForCompletion,
+  reconcileIncompleteDay,
   resetDay,
   refreshSuggestions,
   computeStats,
   exportState,
   importState,
   trackLearnedFromDay,
-  archiveDayIfNeeded
+  archiveDayIfNeeded,
+  handleDayRollover,
+  generateDayPlan
 } from "../state.js";
 import { rootWords, rootWordById, allahNames } from "../data.js";
 import {
@@ -212,7 +215,12 @@ export function render() {
       chip.type = "button";
       chip.className =
         "chip chipSelectable" + (getFocusedRootId() === item.id ? " active" : "");
-      chip.innerHTML = `<strong class="arabic" dir="rtl" lang="ar">${item.name}</strong>`;
+      const strong = document.createElement("strong");
+      strong.className = "arabic";
+      strong.dir = "rtl";
+      strong.lang = "ar";
+      strong.textContent = item.name;
+      chip.appendChild(strong);
       chip.addEventListener("click", () => {
         setFocusedRootId(item.id);
         render();
@@ -237,7 +245,13 @@ export function render() {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "chip chipSelectable active";
-    chip.innerHTML = `<strong class="arabic" dir="rtl" lang="ar">${name.arabic}</strong> · ${meaning || name.latin || ""}`;
+    const strong = document.createElement("strong");
+    strong.className = "arabic";
+    strong.dir = "rtl";
+    strong.lang = "ar";
+    strong.textContent = name.arabic;
+    chip.appendChild(strong);
+    chip.appendChild(document.createTextNode(` · ${meaning || name.latin || ""}`));
     chip.addEventListener("click", () => renderMainAllahDetails(name));
     allahRow.appendChild(chip);
   } else {
@@ -259,7 +273,10 @@ export function render() {
     chip.href = ayahPlanUrl(plan);
     chip.target = "_blank";
     chip.rel = "noopener noreferrer";
-    chip.innerHTML = `<strong>${plan.label}</strong> · Open on Quran.com`;
+    const strong = document.createElement("strong");
+    strong.textContent = plan.label || "Reading plan";
+    chip.appendChild(strong);
+    chip.appendChild(document.createTextNode(" · Open on Quran.com"));
     ayahRow.appendChild(chip);
     const openBtn = $("#openAyahBtn");
     if (openBtn) {
@@ -310,6 +327,11 @@ function toggleTask(taskKey) {
     $("#streakPill").textContent = `${state.meta.streak || 0} Day Streak`;
     if (!wasAlready) showToast("Day Complete");
     $("#dayCompleteBanner")?.classList.add("show");
+  } else {
+    reconcileIncompleteDay();
+    save();
+    $("#streakPill").textContent = `${state.meta.streak || 0} Day Streak`;
+    $("#dayCompleteBanner")?.classList.remove("show");
   }
 
   if (taskKey === "reflection") {
@@ -485,11 +507,17 @@ export function wireEvents() {
     try {
       const text = await file.text();
       importState(JSON.parse(text));
+      handleDayRollover(rootWords, allahNames);
+      ensureDaySelections();
       if (allahNames?.length && state.day.selectedAllahName) {
         const cur = state.day.selectedAllahName;
         const hit = allahNames.find((x) => x.n === cur.n || x.arabic === cur.arabic);
         if (hit) state.day.selectedAllahName = hit;
       }
+      if (state.day.selectedAyahPlan) {
+        state.day.selectedAyahPlan = enrichAyahPlan(state.day.selectedAyahPlan);
+      }
+      save();
       render();
       if (currentView === "history") renderHistory();
       showToast("Backup restored");
@@ -533,15 +561,15 @@ export function wireEvents() {
 }
 
 export function ensureDaySelections() {
+  const plan = generateDayPlan(rootWords, allahNames);
   if (!state.day.selectedAllahName) {
-    const allahList = allahNames?.length ? allahNames : ALLAH_NAMES_99;
-    state.day.selectedAllahName = allahList[Math.floor(Math.random() * allahList.length)];
+    state.day.selectedAllahName = plan.selectedAllahName;
   }
   if (!state.day.selectedAyahPlan) {
-    refreshSuggestions(rootWords, allahNames);
+    state.day.selectedAyahPlan = plan.selectedAyahPlan;
   }
   if ((!state.day.selectedRootWordIds || !state.day.selectedRootWordIds.length) && rootWords?.length) {
-    refreshSuggestions(rootWords, allahNames);
+    state.day.selectedRootWordIds = plan.selectedRootWordIds;
   }
   if (Array.isArray(state.day.selectedRootWordIds) && rootWordById) {
     state.day.selectedRootWordIds = state.day.selectedRootWordIds.filter((id) => rootWordById.has(id));
@@ -550,6 +578,9 @@ export function ensureDaySelections() {
     const cur = state.day.selectedAllahName;
     const hit = allahNames.find((x) => x.n === cur.n || x.arabic === cur.arabic);
     if (hit) state.day.selectedAllahName = hit;
+  }
+  if (state.day.selectedAyahPlan) {
+    state.day.selectedAyahPlan = enrichAyahPlan(state.day.selectedAyahPlan);
   }
   save();
 }
