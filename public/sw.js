@@ -1,11 +1,10 @@
 /* Quran Learning Tracker PWA service worker */
 
-const CACHE_VERSION = "quran-tracker-cache-v5";
+const CACHE_VERSION = "quran-tracker-cache-v6";
 const CACHE_NAME = CACHE_VERSION;
 
-const CORE_ASSETS = [
-  /*__PRECACHE__*/
-];
+// Replaced at build time by scripts/inject-sw-assets.mjs
+const CORE_ASSETS = [];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
