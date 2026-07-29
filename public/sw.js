@@ -1,14 +1,14 @@
 /* Quran Learning Tracker PWA service worker */
 
-const CACHE_VERSION = "quran-tracker-cache-v4";
+const CACHE_VERSION = "quran-tracker-cache-v5";
 const CACHE_NAME = CACHE_VERSION;
 
-// Keep the list small; the root-word dataset will be cached too.
 const CORE_ASSETS = [
   "/",
   "/index.html",
   "/manifest.json",
   "/sw.js",
+  "/icons/icon.svg",
   "/data/quranRootsDetailed.json",
   "/data/allah99.json",
   "/data/allah99Duas.json"
@@ -20,9 +20,7 @@ self.addEventListener("install", (event) => {
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(CORE_ASSETS))
       .then(() => self.skipWaiting())
-      .catch(() => {
-        // If caching fails (e.g. offline first load), don't block install.
-      })
+      .catch(() => {})
   );
 });
 
@@ -31,9 +29,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(
-          keys.map((key) => (key === CACHE_NAME ? Promise.resolve() : caches.delete(key)))
-        )
+        Promise.all(keys.map((key) => (key === CACHE_NAME ? Promise.resolve() : caches.delete(key))))
       )
       .then(() => self.clients.claim())
   );
@@ -53,7 +49,6 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
-  // Always try the network first for HTML so deploys show up in Chrome (not stale cache-first).
   if (isAppDocumentRequest(req)) {
     event.respondWith(
       fetch(req)
@@ -70,9 +65,7 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(() =>
-          caches.match(req).then((hit) => hit || caches.match("/index.html"))
-        )
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("/index.html")))
     );
     return;
   }
@@ -80,7 +73,6 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;
-
       return fetch(req)
         .then((res) => {
           const resClone = res.clone();
@@ -94,4 +86,3 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
-

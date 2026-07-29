@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="Quran Learning Tracker">
+  <defs>
+    <linearGradient id="g" x1="20%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="#0a1620"/>
+  <circle cx="96" cy="96" r="70" fill="url(#g)" opacity="0.9"/>
+  <path d="M56 118c18-34 40-50 40-50s22 16 40 50" fill="none" stroke="#061018" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="96" cy="72" r="10" fill="#061018"/>
+</svg>
