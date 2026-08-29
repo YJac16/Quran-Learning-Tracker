@@ -81,12 +81,12 @@ function streakLabel() {
 function updateFirstRunUi() {
   const cue = $("#firstRunCue");
   if (cue) cue.hidden = !(state.meta.onboardingDone && isFirstDay());
+  const coach = $("#onboardCoach");
+  if (coach) coach.hidden = !(!state.meta.onboardingDone && state.meta.welcomeSeen);
   const reset = $("#resetDayBtn");
   if (reset) reset.hidden = !anyTaskDone();
-  document.querySelector('[data-task="rootWords"]')?.classList.toggle(
-    "is-start",
-    !!(state.meta.onboardingDone && isFirstDay())
-  );
+  const highlightFirst = isFirstDay() && (state.meta.onboardingDone || state.meta.welcomeSeen);
+  document.querySelector('[data-task="rootWords"]')?.classList.toggle("is-start", !!highlightFirst);
 }
 
 function updateProgress() {
@@ -413,13 +413,7 @@ function renderHistory() {
   });
 }
 
-const ONBOARD_STEPS = [
-  {
-    title: "A calm daily Quran habit",
-    body: "Learn a few Arabic roots, one Name of Allah, and a short ayah reading. Mark the three core tasks when you finish — everything stays on this device.",
-    nextLabel: "How it works",
-    showPoints: true
-  },
+const TOUR_STEPS = [
   {
     title: "Pick a few root words",
     body: "Each day, choose 3–5 Arabic roots to learn. Open the library anytime to refine your set.",
@@ -437,7 +431,7 @@ const ONBOARD_STEPS = [
   }
 ];
 
-let onboardStep = 0;
+let tourStep = 0;
 
 function hideWelcome() {
   const overlay = $("#onboardOverlay");
@@ -452,12 +446,36 @@ function showWelcome() {
   overlay.classList.add("show");
   overlay.setAttribute("aria-hidden", "false");
   delete document.documentElement.dataset.onboarded;
-  paintOnboard();
   window.requestAnimationFrame(() => $("#onboardNext")?.focus());
+}
+
+function paintCoach() {
+  const step = TOUR_STEPS[tourStep];
+  if (!step) return;
+  const title = $("#coachTitle");
+  const body = $("#coachBody");
+  if (title) title.textContent = step.title;
+  if (body) body.textContent = step.body;
+  $$("#onboardCoach .onboardDots span").forEach((dot, i) =>
+    dot.classList.toggle("active", i === tourStep)
+  );
+  const next = $("#coachNext");
+  if (next) next.textContent = step.nextLabel || "Next";
+}
+
+function beginTour() {
+  state.meta.welcomeSeen = true;
+  save();
+  tourStep = 0;
+  hideWelcome();
+  paintCoach();
+  updateFirstRunUi();
+  window.requestAnimationFrame(() => $("#coachNext")?.focus());
 }
 
 function completeOnboarding() {
   state.meta.onboardingDone = true;
+  state.meta.welcomeSeen = true;
   save();
   hideWelcome();
   updateFirstRunUi();
@@ -469,21 +487,17 @@ export function showOnboardingIfNeeded() {
   if (!overlay) return;
   if (state.meta.onboardingDone) {
     hideWelcome();
+    updateFirstRunUi();
     return;
   }
-  onboardStep = 0;
+  if (state.meta.welcomeSeen) {
+    hideWelcome();
+    tourStep = 0;
+    paintCoach();
+    updateFirstRunUi();
+    return;
+  }
   showWelcome();
-}
-
-function paintOnboard() {
-  const step = ONBOARD_STEPS[onboardStep];
-  $("#onboardTitle").textContent = step.title;
-  $("#onboardBody").textContent = step.body;
-  $$(".onboardDots span").forEach((dot, i) => dot.classList.toggle("active", i === onboardStep));
-  const next = $("#onboardNext");
-  if (next) next.textContent = step.nextLabel || "Next";
-  const points = $("#welcomePoints");
-  if (points) points.hidden = !step.showPoints;
 }
 
 export function wireEvents() {
@@ -592,19 +606,24 @@ export function wireEvents() {
     e.target.value = "";
   });
 
-  $("#onboardNext")?.addEventListener("click", () => {
-    if (onboardStep < ONBOARD_STEPS.length - 1) {
-      onboardStep += 1;
-      paintOnboard();
+  $("#onboardNext")?.addEventListener("click", beginTour);
+  $("#onboardSkip")?.addEventListener("click", completeOnboarding);
+  $("#coachNext")?.addEventListener("click", () => {
+    if (tourStep < TOUR_STEPS.length - 1) {
+      tourStep += 1;
+      paintCoach();
       return;
     }
     completeOnboarding();
   });
-  $("#onboardSkip")?.addEventListener("click", completeOnboarding);
+  $("#coachSkip")?.addEventListener("click", completeOnboarding);
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (!$("#onboardOverlay")?.classList.contains("show")) return;
-    completeOnboarding();
+    if ($("#onboardOverlay")?.classList.contains("show")) {
+      completeOnboarding();
+      return;
+    }
+    if (!$("#onboardCoach")?.hidden) completeOnboarding();
   });
 
   if (motivationIntervalId) clearInterval(motivationIntervalId);

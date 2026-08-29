@@ -20,6 +20,7 @@ export function defaultState() {
       bestStreak: 0,
       lastCompletedDayKey: null,
       onboardingDone: false,
+      welcomeSeen: false,
       libraryTab: "roots",
       rootsLearned: [],
       namesLearned: []
