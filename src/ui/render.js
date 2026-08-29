@@ -63,16 +63,46 @@ export function setView(name) {
   if (name === "history") renderHistory();
 }
 
+function anyTaskDone() {
+  return TASK_KEYS.some((k) => !!state.day.tasks[k]);
+}
+
+function isFirstDay() {
+  const noHistory = !Object.keys(state.history || {}).length;
+  const noStreak = !(state.meta.streak || 0) && !state.meta.lastCompletedDayKey;
+  return noHistory && noStreak && !anyTaskDone();
+}
+
+function streakLabel() {
+  if (isFirstDay()) return "Start today";
+  return `${state.meta.streak || 0} Day Streak`;
+}
+
+function updateFirstRunUi() {
+  const cue = $("#firstRunCue");
+  if (cue) cue.hidden = !(state.meta.onboardingDone && isFirstDay());
+  const reset = $("#resetDayBtn");
+  if (reset) reset.hidden = !anyTaskDone();
+  document.querySelector('[data-task="rootWords"]')?.classList.toggle(
+    "is-start",
+    !!(state.meta.onboardingDone && isFirstDay())
+  );
+}
+
 function updateProgress() {
   const coreDone = CORE_TASK_KEYS.reduce((acc, k) => acc + (state.day.tasks[k] ? 1 : 0), 0);
   const pct = Math.round((coreDone / CORE_TASK_KEYS.length) * 100);
   const reflectionNote = state.day.tasks.reflection ? " · reflection done" : "";
   $("#progressCompletedText").textContent = `${coreDone}/${CORE_TASK_KEYS.length} core completed`;
-  $("#progressPercentText").textContent = `${pct}% progress${reflectionNote}`;
+  $("#progressPercentText").textContent =
+    coreDone === 0 && isFirstDay()
+      ? "Start here — finish any task to begin"
+      : `${pct}% progress${reflectionNote}`;
   $("#progressBarFill").style.width = `${pct}%`;
 
   const banner = $("#dayCompleteBanner");
   if (banner) banner.classList.toggle("show", coreComplete());
+  updateFirstRunUi();
 }
 
 function renderTaskCard(taskKey, animate = false) {
@@ -194,7 +224,7 @@ function renderMainAllahDetails(nameObj) {
 export function render() {
   const dk = state.day.dayKey || todayKey();
   $("#todayLabel").textContent = `Today · ${dk}`;
-  $("#streakPill").textContent = `${state.meta.streak || 0} Day Streak`;
+  $("#streakPill").textContent = streakLabel();
   updateProgress();
 
   const rootsRow = $("#rootWordsChipRow");
@@ -324,15 +354,16 @@ function toggleTask(taskKey) {
     archiveDayIfNeeded(state.day);
     trackLearnedFromDay(state.day);
     save();
-    $("#streakPill").textContent = `${state.meta.streak || 0} Day Streak`;
+    $("#streakPill").textContent = streakLabel();
     if (!wasAlready) showToast("Day Complete");
     $("#dayCompleteBanner")?.classList.add("show");
   } else {
     reconcileIncompleteDay();
     save();
-    $("#streakPill").textContent = `${state.meta.streak || 0} Day Streak`;
+    $("#streakPill").textContent = streakLabel();
     $("#dayCompleteBanner")?.classList.remove("show");
   }
+  updateFirstRunUi();
 
   if (taskKey === "reflection") {
     $("#reflectionBadge").textContent = state.day.tasks.reflection ? "Done" : "Optional";
@@ -384,33 +415,64 @@ function renderHistory() {
 
 const ONBOARD_STEPS = [
   {
+    title: "A calm daily Quran habit",
+    body: "Learn a few Arabic roots, one Name of Allah, and a short ayah reading. Mark the three core tasks when you finish — everything stays on this device.",
+    nextLabel: "How it works",
+    showPoints: true
+  },
+  {
     title: "Pick a few root words",
-    body: "Each day, choose 3–5 Arabic roots to learn. Open the library anytime to refine your set."
+    body: "Each day, choose 3–5 Arabic roots to learn. Open the library anytime to refine your set.",
+    nextLabel: "Next"
   },
   {
     title: "Learn one Name of Allah",
-    body: "Focus on a single Name — meaning and a short dua — so it stays with you."
+    body: "Focus on a single Name — meaning and a short dua — so it stays with you.",
+    nextLabel: "Next"
   },
   {
     title: "Read and mark progress",
-    body: "Open the suggested ayahs on Quran.com, then mark your three core tasks. Reflection is optional."
+    body: "Open the suggested ayahs on Quran.com, then mark your three core tasks. Reflection is optional.",
+    nextLabel: "Start today"
   }
 ];
 
 let onboardStep = 0;
 
+function hideWelcome() {
+  const overlay = $("#onboardOverlay");
+  overlay?.classList.remove("show");
+  overlay?.setAttribute("aria-hidden", "true");
+  document.documentElement.dataset.onboarded = "1";
+}
+
+function showWelcome() {
+  const overlay = $("#onboardOverlay");
+  if (!overlay) return;
+  overlay.classList.add("show");
+  overlay.setAttribute("aria-hidden", "false");
+  delete document.documentElement.dataset.onboarded;
+  paintOnboard();
+  window.requestAnimationFrame(() => $("#onboardNext")?.focus());
+}
+
+function completeOnboarding() {
+  state.meta.onboardingDone = true;
+  save();
+  hideWelcome();
+  updateFirstRunUi();
+  $("#firstRunCue")?.focus?.();
+}
+
 export function showOnboardingIfNeeded() {
   const overlay = $("#onboardOverlay");
   if (!overlay) return;
   if (state.meta.onboardingDone) {
-    overlay.classList.remove("show");
-    overlay.setAttribute("aria-hidden", "true");
+    hideWelcome();
     return;
   }
   onboardStep = 0;
-  paintOnboard();
-  overlay.classList.add("show");
-  overlay.setAttribute("aria-hidden", "false");
+  showWelcome();
 }
 
 function paintOnboard() {
@@ -418,7 +480,10 @@ function paintOnboard() {
   $("#onboardTitle").textContent = step.title;
   $("#onboardBody").textContent = step.body;
   $$(".onboardDots span").forEach((dot, i) => dot.classList.toggle("active", i === onboardStep));
-  $("#onboardNext").textContent = onboardStep === ONBOARD_STEPS.length - 1 ? "Start today" : "Next";
+  const next = $("#onboardNext");
+  if (next) next.textContent = step.nextLabel || "Next";
+  const points = $("#welcomePoints");
+  if (points) points.hidden = !step.showPoints;
 }
 
 export function wireEvents() {
@@ -533,18 +598,13 @@ export function wireEvents() {
       paintOnboard();
       return;
     }
-    state.meta.onboardingDone = true;
-    save();
-    const overlay = $("#onboardOverlay");
-    overlay?.classList.remove("show");
-    overlay?.setAttribute("aria-hidden", "true");
+    completeOnboarding();
   });
-  $("#onboardSkip")?.addEventListener("click", () => {
-    state.meta.onboardingDone = true;
-    save();
-    const overlay = $("#onboardOverlay");
-    overlay?.classList.remove("show");
-    overlay?.setAttribute("aria-hidden", "true");
+  $("#onboardSkip")?.addEventListener("click", completeOnboarding);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("#onboardOverlay")?.classList.contains("show")) return;
+    completeOnboarding();
   });
 
   if (motivationIntervalId) clearInterval(motivationIntervalId);
